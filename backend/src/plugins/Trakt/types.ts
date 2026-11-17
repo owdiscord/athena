@@ -42,7 +42,7 @@ export interface TraktPluginType extends BasePluginType {
   configSchema: typeof zTraktConfig;
   state: {
     savedMessages: GuildSavedMessages;
-    users: GuildTrakt;
+    trakt: GuildTrakt;
     common: pluginUtils.PluginPublicInterface<typeof CommonPlugin>;
     cooldowns: Map<string, number>;
     sweepTimer: NodeJS.Timeout;

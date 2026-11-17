@@ -1,9 +1,14 @@
-import { guildPlugin, GuildPluginData, guildPluginSlashGroup } from "vety";
+import {
+  guildPlugin,
+  GuildPluginData,
+  guildPluginEventListener,
+  guildPluginSlashGroup,
+} from "vety";
 import { TraktPluginType, zTraktConfig } from "./types.js";
 import { GuildTrakt } from "../../data/GuildTrakt.js";
 import { GuildSavedMessages } from "../../data/GuildSavedMessages.js";
-import { resolveMember, resolveRoleId } from "../../utils.js";
-import { PermissionFlagsBits, Snowflake, TextChannel } from "discord.js";
+import { resolveRoleId } from "../../utils.js";
+import { PermissionFlagsBits, TextChannel } from "discord.js";
 import { CommonPlugin } from "../../plugins/Common/CommonPlugin.js";
 import { TraktUser } from "../../data/entities/TraktUser.js";
 import { memberRolesLock } from "../../utils/lockNameHelpers.js";
@@ -19,6 +24,7 @@ import {
 } from "./commands/TraktCommands.js";
 import { SavedMessage } from "../../data/entities/SavedMessage.js";
 import { onGuildEvent } from "../../data/GuildEvents.js";
+import { trakMessageCreate, trakVoiceJoin, trakVoiceLeave } from "./events.js";
 
 export const TraktPlugin = guildPlugin<TraktPluginType>()({
   name: "trakt",
@@ -42,6 +48,24 @@ export const TraktPlugin = guildPlugin<TraktPluginType>()({
     },
   ],
 
+  events: [
+    guildPluginEventListener<TraktPluginType>()({
+      event: "voiceStateUpdate",
+      listener({ pluginData, args: { oldState, newState } }) {
+        const snowflake = newState.id;
+        const joinedVoice =
+          oldState.channelId === null && newState.channelId !== null;
+        const leftVoice = newState.channelId === null;
+
+        if (joinedVoice) {
+          trakVoiceJoin(pluginData, snowflake);
+        } else if (leftVoice) {
+          trakVoiceLeave(pluginData, snowflake);
+        }
+      },
+    }),
+  ],
+
   messageCommands: [TraktMessageCmd, MilestonesMessageCmd],
 
   slashCommands: [
@@ -59,7 +83,7 @@ export const TraktPlugin = guildPlugin<TraktPluginType>()({
     state.onMessageSaveFn = (msg: SavedMessage) =>
       trakMessageCreate(pluginData, msg);
 
-    state.users = GuildTrakt.getGuildInstance(guild.id);
+    state.trakt = GuildTrakt.getGuildInstance(guild.id);
     state.savedMessages = GuildSavedMessages.getGuildInstance(guild.id);
     state.cooldowns = new Map();
   },
@@ -73,7 +97,9 @@ export const TraktPlugin = guildPlugin<TraktPluginType>()({
 
     // Create our first tick state if necessary - this
     // silently fails if it already exists in the database.
-    state.users.tryCreateFirstTickState();
+    state.trakt.tryCreateFirstTickState();
+
+    pluginData;
 
     onGuildEvent(guild.id, "traktAssignment", state.onTraktAssignmentFn);
 
@@ -96,19 +122,19 @@ export const TraktPlugin = guildPlugin<TraktPluginType>()({
       .getEventEmitter()
       .on("mute", (userId, _reason, _isAutomodAction) => {
         const config = pluginData.config.get();
-        pluginData.state.users.sanction(userId, config.mute_delay_periods);
+        pluginData.state.trakt.sanction(userId, config.mute_delay_periods);
       });
 
     // Sanction users when the **Warn** mod action is executed
     modActionsEvents.on("warn", (userId, _reason, _isAutomodAction) => {
       const config = pluginData.config.get();
-      pluginData.state.users.warn(userId, config.warn_delay_periods);
+      pluginData.state.trakt.warn(userId, config.warn_delay_periods);
     });
 
     // Sanction users when the **Ban** mod action is executed
     modActionsEvents.on("ban", (userId, _reason, _isAutomodAction) => {
       const config = pluginData.config.get();
-      pluginData.state.users.sanction(userId, config.ban_delay_periods);
+      pluginData.state.trakt.sanction(userId, config.ban_delay_periods);
     });
   },
 });
@@ -121,14 +147,14 @@ async function onTraktAssignment(pluginData: GuildPluginData<TraktPluginType>) {
     message_decay_magnitude,
   } = config.get();
   // Apply regular to newly-qualified users
-  const qualified = await state.users.regularSweep(
+  const qualified = await state.trakt.regularSweep(
     message_score_threshold,
     time_score_threshold,
   );
   await applyRegular(pluginData, qualified);
 
   // Strip regular from now-unworthy users, and tick down if necessary.
-  const revoked = await pluginData.state.users.tryDecay(
+  const revoked = await pluginData.state.trakt.tryDecay(
     10,
     time_score_threshold,
     message_decay_magnitude,
@@ -225,37 +251,4 @@ async function stripRegular(
       `Trakt has removed Regular from ${userSnowflakes.map((u) => `<@${u}>`).join(", ")} for inactivity.`,
     );
   }
-}
-
-async function trakMessageCreate(
-  pluginData: GuildPluginData<TraktPluginType>,
-  msg: SavedMessage,
-) {
-  if (msg.is_bot) return;
-  if (!msg.data.content) return;
-
-  const member = await resolveMember(
-    pluginData.client,
-    pluginData.guild,
-    msg.user_id,
-  );
-  if (!member) return;
-
-  const channel = pluginData.guild.channels.cache.get(
-    msg.channel_id as Snowflake,
-  );
-  if (!channel?.isTextBased()) return;
-
-  const config = pluginData.config.get();
-  const now = Date.now();
-  const earliestTs = now - 1000 * config.message_cooldown;
-
-  if (pluginData.state.cooldowns[member.id] >= earliestTs) {
-    return;
-  }
-  pluginData.state.cooldowns[member.id] = now;
-  pluginData.state.users.tickUserScore(
-    member.id,
-    config.message_score_threshold + 10,
-  );
 }

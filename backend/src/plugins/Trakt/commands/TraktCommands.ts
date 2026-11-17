@@ -30,7 +30,7 @@ export const ReportSlashCmd = guildPluginSlashCommand<TraktPluginType>()({
       options.snowflake.id,
     );
     if (!member) return;
-    const user = await pluginData.state.users.find(options.snowflake.id);
+    const user = await pluginData.state.trakt.find(options.snowflake.id);
     if (user == null) {
       pluginData.state.common.sendSuccessMessage(
         interaction,
@@ -85,9 +85,9 @@ export const EditSlashCmd = guildPluginSlashCommand<TraktPluginType>()({
     );
     if (!member) return;
     if (options.type === "message_score") {
-      pluginData.state.users.overrideMessage(options.snowflake, options.value);
+      pluginData.state.trakt.overrideMessage(options.snowflake, options.value);
     } else if (options.type === "time_score") {
-      pluginData.state.users.overrideTime(options.snowflake, options.value);
+      pluginData.state.trakt.overrideTime(options.snowflake, options.value);
     } else {
       pluginData.state.common.sendErrorMessage(
         interaction,
@@ -122,7 +122,7 @@ export const ResetSlashCmd = guildPluginSlashCommand<TraktPluginType>()({
       options.snowflake.id,
     );
     if (!member) return;
-    pluginData.state.users.delete(options.snowflake.id);
+    pluginData.state.trakt.delete(options.snowflake.id);
     pluginData.state.common.sendSuccessMessage(
       interaction,
       `Forgot about **${member.user.username}**.`,
@@ -136,7 +136,7 @@ export const TraktMessageCmd = guildPluginMessageCommand<TraktPluginType>()({
   async run({ pluginData, message: msg }) {
     const { state, config } = pluginData;
 
-    const counts = await state.users.returnUserCounts(
+    const counts = await state.trakt.returnUserCounts(
       config.get().message_score_threshold,
       config.get().time_score_threshold,
     );

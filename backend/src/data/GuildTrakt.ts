@@ -2,13 +2,16 @@ import { MoreThanOrEqual, Repository } from "typeorm";
 import { BaseGuildRepository } from "./BaseGuildRepository.js";
 import { TraktUser } from "./entities/TraktUser.js";
 import { dataSource } from "./dataSource.js";
+import { TraktVoiceSession } from "./entities/TraktVoiceSession.js";
 
 export class GuildTrakt extends BaseGuildRepository {
   private users: Repository<TraktUser>;
+  private voiceSessions: Repository<TraktVoiceSession>;
 
   constructor(guildId: string) {
     super(guildId);
     this.users = dataSource.getRepository(TraktUser);
+    this.voiceSessions = dataSource.getRepository(TraktVoiceSession);
   }
 
   async returnUserCounts(
@@ -156,91 +159,6 @@ export class GuildTrakt extends BaseGuildRepository {
     });
   }
 
-  // async timeScoreTick(
-  //   snowflake: string,
-  //   timeTrackingThreshold: number,
-  //   timeScoreThreshold: number,
-  // ) {
-  //   var users = await this.users.find({
-  //     where: {
-  //       snowflake,
-  //       guild_id: this.guildId,
-  //       message_score: MoreThanOrEqual(timeTrackingThreshold),
-  //     },
-  //   });
-  //   users.forEach((user) => {
-  //     if (user.time_score < timeScoreThreshold) {
-  //       user.time_score++;
-  //     }
-  //   });
-  //   await this.users.save(users);
-  // }
-
-  // async scoreTickUser(
-  //   snowflake: string,
-  //   messageScoreCap: number,
-  //   timeScoreCap: number,
-  // ) {
-  //   const user = await this.users.findOneBy({
-  //     snowflake: snowflake,
-  //     guild_id: this.guildId,
-  //   });
-  //
-  //   // If the user doesn't exist, create them with a default score.
-  //   if (!user) {
-  //     const user = new TraktUser();
-  //     user.guild_id = this.guildId;
-  //     user.snowflake = snowflake;
-  //     user.message_score = 1;
-  //     user.time_score = 0;
-  //     await this.users.save(user);
-  //
-  //     return;
-  //   }
-  //
-  //   // If the message score is above or equal to the cap, reset message score and bump time score
-  //   if (user.message_score >= messageScoreCap) {
-  //     user.time_score = true;
-  //   }
-  //
-  //   // Save the user, either as a newly created user, or bumping the
-  //   await this.users.save(user);
-  // }
-  //
-  // async messageScoreTick(snowflake: string, messageScoreCap: number) {
-  //   var user = await this.users.findOneBy({
-  //     snowflake: snowflake,
-  //     guild_id: this.guildId,
-  //   });
-  //   if (user != null) {
-  //     if (user.message_score < messageScoreCap) {
-  //       user.message_score++;
-  //     }
-  //   } else {
-  //     user = new TraktUser();
-  //     user.guild_id = this.guildId;
-  //     user.snowflake = snowflake;
-  //   }
-  //   await this.users.save(user);
-  // }
-  //
-  // async decayTick(magnitude: number): Promise<TraktUser[]> {
-  //   const users = await this.users.find();
-  //   const toUpdate: TraktUser[] = [];
-  //   const toDelete: TraktUser[] = [];
-  //   users.forEach((user) => {
-  //     user.time_score -= magnitude;
-  //     (user.time_score <= 0 ? toDelete : toUpdate).push(user);
-  //   });
-  //   if (toUpdate.length > 0) {
-  //     this.users.save(toUpdate);
-  //   }
-  //   if (toDelete.length > 0) {
-  //     this.users.delete(toDelete);
-  //   }
-  //   return toDelete;
-  // }
-
   async regularSweep(
     messageScoreThreshold: number,
     timeScoreThreshold: number,
@@ -286,5 +204,24 @@ export class GuildTrakt extends BaseGuildRepository {
       user.message_score = 0;
       await this.users.save(user);
     }
+  }
+
+  /******
+   * Voice tracking
+   ******/
+
+  async createVoiceSession(
+    snowflake: string,
+    session_date: Date,
+    session_duration: number,
+  ) {
+    const sess = this.voiceSessions.create({
+      guild_id: this.guildId,
+      snowflake,
+      session_date,
+      session_duration,
+    });
+
+    return await this.voiceSessions.save(sess);
   }
 }
