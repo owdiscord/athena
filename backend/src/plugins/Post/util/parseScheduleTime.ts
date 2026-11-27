@@ -9,7 +9,13 @@ export async function parseScheduleTime(
   memberId: string,
   str: string,
 ): Promise<Moment | null> {
-  const tz = await pluginData.getPlugin(TimeAndDatePlugin).getMemberTz(memberId);
+  const tz = await pluginData
+    .getPlugin(TimeAndDatePlugin)
+    .getMemberTz(memberId);
+
+  // attempt to parse a unix timestamp in seconds
+  const dtUnix = moment(str, "X");
+  if (dtUnix && dtUnix.isValid()) return dtUnix;
 
   const dt1 = moment.tz(str, "YYYY-MM-DD HH:mm:ss", tz);
   if (dt1 && dt1.isValid()) return dt1;
