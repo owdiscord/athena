@@ -72,7 +72,7 @@ export const TraktPlugin = guildPlugin<TraktPluginType>()({
     guildPluginSlashGroup<TraktPluginType>()({
       name: "regular",
       description: "Regular tracking",
-      defaultMemberPermissions: PermissionFlagsBits.ModerateMembers.toString(),
+      defaultMemberPermissions: PermissionFlagsBits.BanMembers.toString(),
       subcommands: [ReportSlashCmd, ResetSlashCmd, EditSlashCmd],
     }),
   ],
